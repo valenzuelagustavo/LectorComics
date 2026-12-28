@@ -1,0 +1,187 @@
+import { Comic } from "./comic.ts";
+import { openDrive, parseDriveLink } from "./drive.ts";
+import { ComicError, stats } from "./source.ts";
+import { apiKey, lastPage } from "./store.ts";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const image = $<HTMLImageElement>("pagina"), slider = $<HTMLInputElement>("posicion"), sheet = $("hoja");
+const link = $<HTMLInputElement>("link"), key = $<HTMLInputElement>("clave"), waiting = $("espera");
+
+let comic: Comic | undefined;
+let current = 0;
+let turn = 0;
+let session = 0;
+let saved = 0;
+let timing = { start: 0, first: 0, index: 0, page: 0 };
+
+const seconds = (ms: number) => `${(ms / 1000).toLocaleString("es-AR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} s`;
+
+function message(e: unknown) {
+  if (!(e instanceof ComicError)) console.error(e);
+  return e instanceof ComicError ? e.message : "Algo falló al abrir el comic.";
+}
+
+function showMeasure() {
+  const parts = [];
+  if (timing.first) parts.push(`primera página en ${seconds(timing.first)}`);
+  if (timing.index) parts.push(`índice en ${seconds(timing.index)}`);
+  if (timing.page) parts.push(`última página en ${seconds(timing.page)}`);
+  parts.push(`${(stats.bytes / 1e6).toLocaleString("es-AR", { maximumFractionDigits: 0 })} MB bajados en ${stats.requests} pedidos`);
+  $("medicion").textContent = parts.join(" · ");
+}
+
+function controls() {
+  // Mientras se arma el índice se puede avanzar por lo ya encontrado, pero no saltar.
+  const total = comic?.entries.length ?? 0, indexed = !!comic?.indexed;
+  slider.disabled = !indexed;
+  slider.max = String(total || 1);
+  slider.value = String(indexed ? current + 1 : 1);
+  $("contador").textContent = total ? `${current + 1} / ${indexed ? total : "…"}` : "";
+  $<HTMLButtonElement>("anterior").disabled = !total || current === 0;
+  $<HTMLButtonElement>("siguiente").disabled = current >= total - 1;
+}
+
+async function show(index: number) {
+  if (!comic || index < 0 || index >= comic.entries.length) return;
+  const mine = ++turn, book = comic, started = performance.now();
+  current = index;
+  controls();
+  waiting.textContent = "Cargando página…";
+  const slow = setTimeout(() => { if (mine === turn) waiting.hidden = false; }, 150);
+  try {
+    const wanted = book.page(index);
+    book.release(index);
+    const url = await wanted;
+    if (mine !== turn) return;
+    image.src = url;
+    await image.decode();
+    if (mine !== turn) return;
+    waiting.hidden = true;
+    sheet.scrollTo(0, 0);
+    timing.page = performance.now() - started;
+    timing.first ||= performance.now() - timing.start;
+    book.preload(index);
+    if (book.indexed || saved < index) lastPage.set(book.source.id, index);
+    showMeasure();
+  } catch (e) {
+    if (mine !== turn) return;
+    waiting.textContent = `${message(e)} Tocá para reintentar.`;
+    waiting.hidden = false;
+  } finally {
+    clearTimeout(slow);
+  }
+}
+
+async function open(text: string) {
+  close();
+  const mine = ++session;
+  $("error").hidden = true;
+  try {
+    const target = parseDriveLink(text);
+    if (!target) throw new ComicError("Eso no parece un link a un archivo de Google Drive.");
+    if (!apiKey.get()) {
+      $<HTMLDetailsElement>("ajustes").open = true;
+      key.focus();
+      throw new ComicError("Falta la clave de API de Google. Cargala acá abajo y volvé a abrir el link.");
+    }
+    stats.requests = stats.bytes = 0;
+    timing = { start: performance.now(), first: 0, index: 0, page: 0 };
+    $("inicio").hidden = true;
+    $("lector").hidden = false;
+    waiting.textContent = "Abriendo…";
+    waiting.hidden = false;
+    const source = await openDrive(target, apiKey.get());
+    if (mine !== session) return;
+    document.title = source.name;
+    history.replaceState(null, "", `#${target.id}${target.resourceKey ? `/${target.resourceKey}` : ""}`);
+    const book = comic = new Comic(source);
+    saved = lastPage.get(source.id);
+    current = 0;
+    book.ready.catch(() => {});
+    book.onProgress = () => {
+      if (mine !== session) return;
+      controls();
+      if (timing.first && waiting.hidden) book.preload(current);
+    };
+    controls();
+    if (saved === 0) {
+      await book.first;
+      if (mine !== session) return;
+      void show(0);
+    }
+    const shown = () => book.entries[current]?.start;
+    let before = shown();
+    book.beforeReorder = () => { before = shown(); };
+    await book.ready;
+    if (mine !== session) return;
+    timing.index = performance.now() - timing.start;
+    showMeasure();
+    // La página que se está viendo puede tener otro número en el orden definitivo; sale de memoria.
+    const same = saved === 0 || current > 0 ? book.entries.findIndex(e => e.start === before) : -1;
+    if (same === current) controls();
+    else void show(same >= 0 ? same : Math.min(saved, book.entries.length - 1));
+  } catch (e) {
+    if (mine !== session) return;
+    close();
+    $("error").textContent = message(e);
+    $("error").hidden = false;
+  }
+}
+
+function close() {
+  session++;
+  turn++;
+  comic?.close();
+  comic = undefined;
+  image.removeAttribute("src");
+  $("lector").hidden = true;
+  $("inicio").hidden = false;
+  $("medicion").textContent = "";
+  document.title = "Lector de comics";
+  history.replaceState(null, "", location.pathname);
+}
+
+key.value = apiKey.get();
+key.addEventListener("change", () => apiKey.set(key.value.trim()));
+$("abrir").addEventListener("submit", e => { e.preventDefault(); void open(link.value); });
+$("cerrar").addEventListener("click", close);
+$("anterior").addEventListener("click", () => show(current - 1));
+$("siguiente").addEventListener("click", () => show(current + 1));
+slider.addEventListener("input", () => { $("contador").textContent = `${slider.value} / ${slider.max}`; });
+slider.addEventListener("change", () => show(Number(slider.value) - 1));
+$("ajuste").addEventListener("click", () => {
+  $("ajuste").textContent = $("lector").classList.toggle("ancho") ? "Entera" : "Ancho";
+});
+waiting.addEventListener("click", e => { e.stopPropagation(); void show(current); });
+
+let touch: { x: number; y: number } | undefined;
+sheet.addEventListener("pointerdown", e => { touch = e.isPrimary ? { x: e.clientX, y: e.clientY } : undefined; });
+sheet.addEventListener("click", e => {
+  if (!comic || (visualViewport?.scale ?? 1) > 1.05) return;
+  const dx = touch ? e.clientX - touch.x : 0;
+  if (Math.abs(dx) > 10) return;
+  const side = e.clientX / innerWidth;
+  if (side < 0.35) void show(current - 1);
+  else if (side > 0.65) void show(current + 1);
+});
+let swipe: Touch | undefined;
+sheet.addEventListener("touchstart", e => { swipe = e.touches.length === 1 ? e.touches[0] : undefined; }, { passive: true });
+sheet.addEventListener("touchend", e => {
+  if (!swipe || !comic || (visualViewport?.scale ?? 1) > 1.05) return;
+  const dx = e.changedTouches[0].clientX - swipe.clientX, dy = e.changedTouches[0].clientY - swipe.clientY;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) void show(current + (dx < 0 ? 1 : -1));
+});
+addEventListener("keydown", e => {
+  if (!comic || e.target === slider || e.ctrlKey || e.altKey || e.metaKey) return;
+  const last = comic.entries.length - 1;
+  const to = ({ ArrowRight: current + 1, PageDown: current + 1, ArrowLeft: current - 1, PageUp: current - 1, Home: 0, End: comic.indexed ? last : current } as Record<string, number>)[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  void show(to);
+});
+
+const [id, resourceKey] = location.hash.slice(1).split("/");
+if (id) {
+  link.value = `https://drive.google.com/file/d/${id}/view${resourceKey ? `?resourcekey=${resourceKey}` : ""}`;
+  void open(link.value);
+}

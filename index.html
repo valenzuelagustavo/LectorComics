@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Lector de comics</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <main id="inicio">
+    <h1>Lector de comics</h1>
+    <form id="abrir">
+      <label for="link">Link de Google Drive</label>
+      <div class="fila">
+        <input id="link" type="url" inputmode="url" autocomplete="off" placeholder="https://drive.google.com/file/d/…" required>
+        <button>Abrir</button>
+      </div>
+      <p class="nota">Un CBR o CBZ compartido como «Cualquier persona con el enlace».</p>
+    </form>
+    <p id="error" role="alert" hidden></p>
+    <details id="ajustes">
+      <summary>Clave de Google</summary>
+      <label for="clave">Clave de API de Google Drive</label>
+      <input id="clave" type="password" autocomplete="off" spellcheck="false">
+      <p class="nota">Queda guardada sólo en este navegador.</p>
+    </details>
+  </main>
+
+  <section id="lector" hidden>
+    <div id="hoja"><img id="pagina" alt="" draggable="false"><p id="espera">Abriendo…</p></div>
+    <nav id="barra">
+      <button id="cerrar">Cerrar</button>
+      <button id="anterior" aria-label="Página anterior">‹</button>
+      <input id="posicion" type="range" min="1" value="1" aria-label="Página" disabled>
+      <button id="siguiente" aria-label="Página siguiente">›</button>
+      <output id="contador"></output>
+      <button id="ajuste">Ancho</button>
+    </nav>
+    <p id="medicion"></p>
+  </section>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

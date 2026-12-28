@@ -1,0 +1,32 @@
+:root { color-scheme: dark; --fondo: #14161a; --panel: #20242b; --texto: #eceef1; --suave: #a3abb8; --acento: #f2b632; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--fondo); color: var(--texto); font: 16px/1.5 system-ui, sans-serif; }
+button, input { font: inherit; color: inherit; }
+button { min-height: 44px; min-width: 44px; padding: 0 16px; border: 0; border-radius: 6px; background: var(--panel); cursor: pointer; }
+button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+
+#inicio { max-width: 640px; margin: 0 auto; padding: 16vh 20px 40px; }
+h1 { margin: 0 0 32px; font-size: 32px; line-height: 1.2; }
+label { display: block; margin-bottom: 6px; }
+input[type=url], input[type=password] { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid #454c58; border-radius: 6px; background: var(--panel); }
+.fila { display: flex; gap: 8px; }
+.fila input { min-width: 0; flex: 1; }
+.fila button { background: var(--acento); color: #14161a; font-weight: 600; }
+.nota { margin: 6px 0 0; color: var(--suave); font-size: 14px; }
+#error { margin: 24px 0 0; padding: 12px 14px; border-radius: 6px; background: #4a2226; }
+details { margin-top: 32px; }
+summary { padding: 10px 0; cursor: pointer; }
+
+#lector { display: flex; flex-direction: column; height: 100dvh; }
+#hoja { position: relative; flex: 1; min-height: 0; overflow: auto; display: flex; touch-action: pan-x pan-y pinch-zoom; }
+#pagina { margin: auto; max-width: 100%; max-height: 100%; user-select: none; }
+#pagina:not([src]) { display: none; }
+#lector.ancho #pagina { width: 100%; max-width: 1100px; max-height: none; }
+#espera { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: 90%; padding: 8px 14px; border-radius: 6px; background: var(--panel); }
+#barra { display: flex; align-items: center; gap: 8px; padding: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+#posicion { flex: 1; min-width: 40px; accent-color: var(--acento); }
+#contador { min-width: 76px; text-align: center; font-variant-numeric: tabular-nums; }
+#medicion { margin: 0; padding: 0 12px 6px; color: var(--suave); font-size: 12px; }
+@media (max-width: 560px) { #anterior, #siguiente { display: none; } #barra button { padding: 0 10px; } }

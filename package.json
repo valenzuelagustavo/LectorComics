@@ -1,0 +1,20 @@
+{
+  "name": "lector-comics-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "simular": "node pruebas/drive-simulado.mjs",
+    "test": "node --test pruebas/archivos.test.ts"
+  },
+  "dependencies": {
+    "node-unrar-js": "^2.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
