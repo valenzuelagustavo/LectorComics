@@ -1,7 +1,10 @@
 import { Comic } from "./comic.ts";
 import { openDrive, parseDriveLink } from "./drive.ts";
+import { NONE, same, type Filter } from "./filters/filter.ts";
+import { createPanel } from "./filters/panel.ts";
+import { FilterCanvas } from "./filters/shader.ts";
 import { ComicError, stats } from "./source.ts";
-import { apiKey, lastPage } from "./store.ts";
+import { apiKey, lastPage, savedFilter } from "./store.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const image = $<HTMLImageElement>("pagina"), slider = $<HTMLInputElement>("posicion"), sheet = $("hoja");
@@ -13,6 +16,41 @@ let turn = 0;
 let session = 0;
 let saved = 0;
 let timing = { start: 0, first: 0, index: 0, page: 0 };
+
+let filter: Filter = NONE;
+const canvas = $<HTMLCanvasElement>("filtrada");
+let filters: FilterCanvas | undefined;
+let drawing = 0;
+
+/** Sin filtros se ve la imagen misma; con filtros, el lienzo encima, a la resolución de la pantalla. */
+function drawPage() {
+  cancelAnimationFrame(drawing);
+  if (!image.complete) return; // al terminar de cargar se vuelve a dibujar
+  const active = !same(filter, NONE) && !!image.src && image.naturalWidth > 0;
+  if (active) {
+    filters ??= new FilterCanvas(canvas, drawPage);
+    const zoom = devicePixelRatio * (visualViewport?.scale ?? 1);
+    const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = image;
+    Object.assign(canvas.style, { left: `${offsetLeft}px`, top: `${offsetTop}px`, width: `${offsetWidth}px`, height: `${offsetHeight}px` });
+    filters.draw(image, filter, offsetWidth * zoom, offsetHeight * zoom);
+  }
+  const covered = active && !!filters?.supported;
+  image.classList.toggle("tapada", covered);
+  canvas.hidden = !covered;
+  $("sin-filtros").hidden = !active || covered;
+}
+const drawSoon = () => { cancelAnimationFrame(drawing); drawing = requestAnimationFrame(drawPage); };
+
+const panel = createPanel($("controles"), value => {
+  filter = value;
+  if (comic) savedFilter.set(comic.source.id, filter);
+  drawSoon();
+});
+
+function toggleFilters(open: boolean) {
+  $("filtros").hidden = !open;
+  $("abrir-filtros").setAttribute("aria-expanded", String(open));
+}
 
 const seconds = (ms: number) => `${(ms / 1000).toLocaleString("es-AR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} s`;
 
@@ -57,6 +95,7 @@ async function show(index: number) {
     await image.decode();
     if (mine !== turn) return;
     waiting.hidden = true;
+    drawPage();
     sheet.scrollTo(0, 0);
     timing.page = performance.now() - started;
     timing.first ||= performance.now() - timing.start;
@@ -97,6 +136,8 @@ async function open(text: string) {
     const book = comic = new Comic(source);
     saved = lastPage.get(source.id);
     current = 0;
+    filter = savedFilter.get(source.id);
+    panel.set(filter);
     book.ready.catch(() => {});
     book.onProgress = () => {
       if (mine !== session) return;
@@ -134,6 +175,9 @@ function close() {
   comic?.close();
   comic = undefined;
   image.removeAttribute("src");
+  filter = NONE;
+  drawPage();
+  toggleFilters(false);
   $("lector").hidden = true;
   $("inicio").hidden = false;
   $("medicion").textContent = "";
@@ -153,6 +197,11 @@ slider.addEventListener("change", () => show(Number(slider.value) - 1));
 $("ajuste").addEventListener("click", () => {
   $("ajuste").textContent = $("lector").classList.toggle("ancho") ? "Entera" : "Ancho";
 });
+$("abrir-filtros").addEventListener("click", () => toggleFilters(!!$("filtros").hidden));
+$("cerrar-filtros").addEventListener("click", () => toggleFilters(false));
+new ResizeObserver(drawSoon).observe(image);
+new ResizeObserver(drawSoon).observe(sheet);
+visualViewport?.addEventListener("resize", drawSoon);
 waiting.addEventListener("click", e => { e.stopPropagation(); void show(current); });
 
 let touch: { x: number; y: number } | undefined;
@@ -161,7 +210,7 @@ sheet.addEventListener("click", e => {
   if (!comic || (visualViewport?.scale ?? 1) > 1.05) return;
   const dx = touch ? e.clientX - touch.x : 0;
   if (Math.abs(dx) > 10) return;
-  const side = e.clientX / innerWidth;
+  const side = e.clientX / sheet.clientWidth;
   if (side < 0.35) void show(current - 1);
   else if (side > 0.65) void show(current + 1);
 });
@@ -173,9 +222,10 @@ sheet.addEventListener("touchend", e => {
   if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) void show(current + (dx < 0 ? 1 : -1));
 });
 addEventListener("keydown", e => {
-  if (!comic || e.target === slider || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (!comic || (e.target as Element).matches("input") || e.ctrlKey || e.altKey || e.metaKey) return;
   const last = comic.entries.length - 1;
   const to = ({ ArrowRight: current + 1, PageDown: current + 1, ArrowLeft: current - 1, PageUp: current - 1, Home: 0, End: comic.indexed ? last : current } as Record<string, number>)[e.key];
+  if (e.key === "c") return toggleFilters(!!$("filtros").hidden);
   if (to === undefined) return;
   e.preventDefault();
   void show(to);

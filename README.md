@@ -23,6 +23,8 @@ Una clave publicada la puede ver cualquiera: hay que limitarla a la API de Drive
 - Un RAR no tiene índice: hay que saltar de página en página. Se arranca desde 16 lugares a la vez, y
   mientras tanto ya se puede leer desde el principio. El índice queda guardado en el navegador.
 - Cada página se baja sola y se descomprime como un RAR de un único archivo (`node-unrar-js`, en un worker).
+- Los filtros usan el mismo shader y los mismos nombres de ajustes que el programa de Windows
+  (`src/filters`). Se guardan por comic, en el navegador.
 
 ## Límites
 

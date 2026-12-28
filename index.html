@@ -29,7 +29,15 @@
   </main>
 
   <section id="lector" hidden>
-    <div id="hoja"><img id="pagina" alt="" draggable="false"><p id="espera">Abriendo…</p></div>
+    <div id="medio">
+      <div id="hoja"><img id="pagina" alt="" draggable="false"><canvas id="filtrada" hidden></canvas></div>
+      <p id="espera">Abriendo…</p>
+      <aside id="filtros" aria-label="Filtros" hidden>
+        <header><h2>Filtros</h2><button id="cerrar-filtros">Listo</button></header>
+        <p id="sin-filtros" class="nota" hidden>Este navegador no puede aplicar filtros.</p>
+        <div id="controles"></div>
+      </aside>
+    </div>
     <nav id="barra">
       <button id="cerrar">Cerrar</button>
       <button id="anterior" aria-label="Página anterior">‹</button>
@@ -37,6 +45,7 @@
       <button id="siguiente" aria-label="Página siguiente">›</button>
       <output id="contador"></output>
       <button id="ajuste">Ancho</button>
+      <button id="abrir-filtros" aria-expanded="false" aria-controls="filtros">Filtros</button>
     </nav>
     <p id="medicion"></p>
   </section>

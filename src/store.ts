@@ -1,4 +1,5 @@
 import type { Entry } from "./archive/types.ts";
+import { parse, serialize, type Filter } from "./filters/filter.ts";
 
 /* Lo que queda en este navegador. Si algo falla (modo privado, sin espacio), el lector sigue andando. */
 
@@ -36,6 +37,10 @@ export const apiKey = {
   included: included !== "",
   get: () => included || read("clave") || "",
   set: (value: string) => write("clave", value),
+};
+export const savedFilter = {
+  get: (id: string) => parse(read(`filtro:${id}`)),
+  set: (id: string, filter: Filter) => write(`filtro:${id}`, serialize(filter)),
 };
 export const lastPage = {
   get: (id: string) => Number(read(`pagina:${id}`)) || 0,
