@@ -29,8 +29,12 @@ export async function saveIndex(version: string, entries: Entry[]) {
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* opcional */ } };
 
+/** Clave incluida al publicar. Si falta, cada persona carga la suya. */
+const included = (import.meta.env.VITE_GOOGLE_API_KEY ?? "").trim();
+
 export const apiKey = {
-  get: () => import.meta.env.VITE_GOOGLE_API_KEY || read("clave") || "",
+  included: included !== "",
+  get: () => included || read("clave") || "",
   set: (value: string) => write("clave", value),
 };
 export const lastPage = {

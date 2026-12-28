@@ -141,7 +141,8 @@ function close() {
   history.replaceState(null, "", location.pathname);
 }
 
-key.value = apiKey.get();
+if (apiKey.included) $("ajustes").remove();
+else key.value = apiKey.get();
 key.addEventListener("change", () => apiKey.set(key.value.trim()));
 $("abrir").addEventListener("submit", e => { e.preventDefault(); void open(link.value); });
 $("cerrar").addEventListener("click", close);

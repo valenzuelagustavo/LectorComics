@@ -12,7 +12,8 @@ Se pega un link público de Google Drive y se lee el CBR o CBZ sin bajarlo enter
 ## Clave de API
 
 Drive sólo entrega archivos públicos a una página web si el pedido lleva una clave de API. Se carga en
-«Clave de Google» (queda en ese navegador) o, al publicar, en `.env.local` como `VITE_GOOGLE_API_KEY`.
+«Clave de Google» (queda en ese navegador) o se incluye al publicar con el secreto de Actions
+`VITE_GOOGLE_API_KEY`; en la PC, con esa variable en `.env.local`.
 Una clave publicada la puede ver cualquiera: hay que limitarla a la API de Drive y a
 `https://valenzuelagustavo.github.io/*` (sin la subcarpeta: el navegador sólo le manda a Google el dominio).
 

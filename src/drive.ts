@@ -73,7 +73,7 @@ export async function openDrive(link: DriveLink, apiKey: string): Promise<ByteSo
 
 function explain(status: number, reason: string): string {
   if (status === 404) return "No encontré el archivo. Fijate que esté compartido como «Cualquier persona con el enlace».";
-  if (status === 400 || /key/i.test(reason)) return "Google no aceptó la clave de API. Revisala en «Clave de Google».";
+  if (status === 400 || /key/i.test(reason)) return "Google no aceptó la clave de API del lector.";
   if (/downloadQuota/i.test(reason)) return "Este archivo superó el límite de descargas de Google. Probá más tarde.";
   if (status === 429 || /ratelimit/i.test(reason)) return "Google está limitando los pedidos. Esperá un minuto y probá de nuevo.";
   return `Google no dejó leer el archivo (${status}${reason ? `, ${reason}` : ""}). Revisá la clave de API y que el archivo sea público.`;
