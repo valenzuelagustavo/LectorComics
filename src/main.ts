@@ -15,6 +15,7 @@ let current = 0;
 let turn = 0;
 let session = 0;
 let saved = 0;
+let dragging = false;
 let timing = { start: 0, first: 0, index: 0, page: 0 };
 
 let filter: Filter = NONE;
@@ -69,12 +70,14 @@ function showMeasure() {
 }
 
 function controls() {
-  // Mientras se arma el índice se puede avanzar por lo ya encontrado, pero no saltar.
+  // Mientras se arma el índice se puede andar por lo ya encontrado.
   const total = comic?.entries.length ?? 0, indexed = !!comic?.indexed;
-  slider.disabled = !indexed;
-  slider.max = String(total || 1);
-  slider.value = String(indexed ? current + 1 : 1);
-  $("contador").textContent = total ? `${current + 1} / ${indexed ? total : "…"}` : "";
+  slider.disabled = total < 2;
+  if (!dragging) {
+    slider.max = String(total || 1);
+    slider.value = String(current + 1);
+  }
+  $("contador").textContent = total ? `${current + 1} / ${total}${indexed ? "" : "…"}` : "";
   $<HTMLButtonElement>("anterior").disabled = !total || current === 0;
   $<HTMLButtonElement>("siguiente").disabled = current >= total - 1;
 }
@@ -100,7 +103,7 @@ async function show(index: number) {
     timing.page = performance.now() - started;
     timing.first ||= performance.now() - timing.start;
     book.preload(index);
-    if (book.indexed || saved < index) lastPage.set(book.source.id, index);
+    lastPage.set(book.source.id, index);
     showMeasure();
   } catch (e) {
     if (mine !== turn) return;
@@ -145,11 +148,10 @@ async function open(text: string) {
       if (timing.first && waiting.hidden) book.preload(current);
     };
     controls();
-    if (saved === 0) {
-      await book.first;
-      if (mine !== session) return;
-      void show(0);
-    }
+    await book.reached(saved);
+    if (mine !== session) return;
+    const early = !book.indexed;
+    if (early) void show(saved);
     const shown = () => book.entries[current]?.start;
     let before = shown();
     book.beforeReorder = () => { before = shown(); };
@@ -158,11 +160,16 @@ async function open(text: string) {
     timing.index = performance.now() - timing.start;
     showMeasure();
     // La página que se está viendo puede tener otro número en el orden definitivo; sale de memoria.
-    const same = saved === 0 || current > 0 ? book.entries.findIndex(e => e.start === before) : -1;
+    const same = early ? book.entries.findIndex(e => e.start === before) : -1;
     if (same === current) controls();
     else void show(same >= 0 ? same : Math.min(saved, book.entries.length - 1));
   } catch (e) {
     if (mine !== session) return;
+    if (timing.first) {
+      // Falló el índice, pero lo ya encontrado se puede seguir leyendo.
+      $("medicion").textContent = message(e);
+      return;
+    }
     close();
     $("error").textContent = message(e);
     $("error").hidden = false;
@@ -192,8 +199,11 @@ $("abrir").addEventListener("submit", e => { e.preventDefault(); void open(link.
 $("cerrar").addEventListener("click", close);
 $("anterior").addEventListener("click", () => show(current - 1));
 $("siguiente").addEventListener("click", () => show(current + 1));
-slider.addEventListener("input", () => { $("contador").textContent = `${slider.value} / ${slider.max}`; });
-slider.addEventListener("change", () => show(Number(slider.value) - 1));
+slider.addEventListener("input", () => {
+  dragging = true;
+  $("contador").textContent = `${slider.value} / ${slider.max}`;
+});
+slider.addEventListener("change", () => { dragging = false; void show(Number(slider.value) - 1); });
 $("ajuste").addEventListener("click", () => {
   $("ajuste").textContent = $("lector").classList.toggle("ancho") ? "Entera" : "Ancho";
 });

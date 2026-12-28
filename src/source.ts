@@ -9,5 +9,7 @@ export interface ByteSource {
 }
 
 export class ComicError extends Error {}
+/** Falla pasajera: el archivo está bien, conviene insistir más tarde. */
+export class ConnectionError extends ComicError {}
 
 export const stats = { requests: 0, bytes: 0 };

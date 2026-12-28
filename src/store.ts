@@ -1,4 +1,4 @@
-import type { Entry } from "./archive/types.ts";
+import type { Entry, Progress } from "./archive/types.ts";
 import { parse, serialize, type Filter } from "./filters/filter.ts";
 
 /* Lo que queda en este navegador. Si algo falla (modo privado, sin espacio), el lector sigue andando. */
@@ -12,19 +12,20 @@ function database(): Promise<IDBDatabase> {
   });
 }
 
-export async function loadIndex(version: string): Promise<Entry[] | undefined> {
+export async function loadIndex(version: string): Promise<Progress | undefined> {
   try {
     const db = await database();
     return await new Promise((ok, no) => {
       const get = db.transaction("indices").objectStore("indices").get(version);
-      get.onsuccess = () => ok(get.result);
+      // Las primeras versiones guardaban sólo la lista completa.
+      get.onsuccess = () => ok(Array.isArray(get.result) ? { next: 0, entries: get.result as Entry[], done: true } : get.result);
       get.onerror = () => no(get.error);
     });
   } catch { return undefined; }
 }
 
-export async function saveIndex(version: string, entries: Entry[]) {
-  try { (await database()).transaction("indices", "readwrite").objectStore("indices").put(entries, version); } catch { /* opcional */ }
+export async function saveIndex(version: string, progress: Progress) {
+  try { (await database()).transaction("indices", "readwrite").objectStore("indices").put(progress, version); } catch { /* opcional */ }
 }
 
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };

@@ -10,7 +10,7 @@ import { createExtractorFromData } from "node-unrar-js";
 import { indexComic } from "../src/archive/index.ts";
 import { singlePageRar } from "../src/archive/rar.ts";
 import { unzip } from "../src/archive/zip.ts";
-import type { Entry } from "../src/archive/types.ts";
+import { byName, type Entry, type Progress } from "../src/archive/types.ts";
 import { parseDriveLink } from "../src/drive.ts";
 import type { ByteSource } from "../src/source.ts";
 
@@ -54,9 +54,15 @@ async function extract(source: ByteSource, e: Entry): Promise<Uint8Array> {
   return [...extractor.extract().files][0].extraction!;
 }
 
+async function list(source: ByteSource) {
+  const progress: Progress = { next: 0, entries: [], done: false };
+  await indexComic(source, progress, () => {}, new AbortController().signal);
+  return progress.entries.sort(byName);
+}
+
 async function check(path: string) {
   const source = fileSource(path);
-  const entries = await indexComic(source, async () => {}, new AbortController().signal);
+  const entries = await list(source);
   assert.equal(entries.length, COUNT);
   assert.ok(source.bytes < source.size * 0.9, "bajó demasiado para armar el índice");
   for (const n of [1, 2, 10, 37, COUNT]) {
@@ -67,6 +73,21 @@ async function check(path: string) {
 
 test("RAR5", () => check(rar("cinco.cbr", "-s-")));
 test("RAR5 sin comprimir", () => check(rar("sin.cbr", "-m0")));
+test("el índice sigue desde donde se cortó", async () => {
+  const source = fileSource(rar("corte.cbr", "-m0")), read = source.read;
+  const progress: Progress = { next: 0, entries: [], done: false };
+  const run = () => indexComic(source, progress, () => {}, new AbortController().signal);
+  let left = 20;
+  source.read = function (a, b) { return left-- ? read.call(this, a, b) : Promise.reject(new Error("corte")); };
+  await assert.rejects(run(), /corte/);
+  const before = progress.entries.length;
+  assert.ok(before > 10 && before < COUNT && !progress.done);
+  const starts: number[] = [];
+  source.read = function (a, b) { starts.push(a); return read.call(this, a, b); };
+  await run();
+  assert.equal(new Set(progress.entries.map(e => e.name)).size, COUNT);
+  assert.ok(progress.done && Math.min(...starts) >= progress.entries[before - 1].end);
+});
 test("ZIP", () => {
   execFileSync(ZIP, ["a", "-tzip", "-bso0", join(dir, "z.zip"), pages]);
   return check(join(dir, "z.zip"));
@@ -81,7 +102,7 @@ test("RAR4 real, si está", async t => {
   const path = process.env.CBR_REAL;
   if (!path) return t.skip("definí CBR_REAL");
   const source = fileSource(path);
-  const entries = await indexComic(source, async () => {}, new AbortController().signal);
+  const entries = await list(source);
   t.diagnostic(`${entries.length} páginas, índice con ${(source.bytes / 1e6).toFixed(1)} MB`);
   for (const e of [entries[0], entries[Math.floor(entries.length / 2)], entries.at(-1)!])
     assert.deepEqual([...(await extract(source, e)).subarray(0, 2)], [0xff, 0xd8]);

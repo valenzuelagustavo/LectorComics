@@ -1,4 +1,4 @@
-import { ComicError, stats, type ByteSource } from "./source.ts";
+import { ComicError, ConnectionError, stats, type ByteSource } from "./source.ts";
 
 export interface DriveLink { id: string; resourceKey?: string }
 
@@ -14,7 +14,7 @@ export function parseDriveLink(text: string): DriveLink | null {
 }
 
 const API = import.meta.env?.VITE_DRIVE_API ?? "https://www.googleapis.com/drive/v3/files";
-const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((ok, no) => {
+export const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((ok, no) => {
   const t = setTimeout(ok, ms);
   signal?.addEventListener("abort", () => { clearTimeout(t); no(signal.reason); }, { once: true });
 });
@@ -33,15 +33,19 @@ export async function openDrive(link: DriveLink, apiKey: string): Promise<ByteSo
         response = await fetch(url, { headers: { ...headers, ...extra }, signal, cache: "no-store" });
       } catch (e) {
         if (signal?.aborted) throw e;
-        if (attempt >= 3) throw new ComicError("No se pudo conectar con Google Drive. Revisá tu conexión.");
+        // Cuando Google frena una conexión contesta sin CORS, y desde acá es igual a no tener internet.
+        if (attempt >= 2) throw new ConnectionError(navigator.onLine
+          ? "Google no responde. Puede estar frenando los pedidos de tu conexión: esperá unos minutos."
+          : "No hay conexión a internet.");
       }
       if (response?.ok) return response;
       if (response) {
         const reason = await response.json().then(j => String(j.error?.errors?.[0]?.reason ?? ""), () => "");
         const retry = response.status === 429 || response.status >= 500 || /ratelimit/i.test(reason);
-        if (!retry || attempt >= 4) throw new ComicError(explain(response.status, reason));
+        if (!retry) throw new ComicError(explain(response.status, reason));
+        if (attempt >= 3) throw new ConnectionError(explain(response.status, reason));
       }
-      await wait(500 * 2 ** attempt + Math.random() * 300, signal);
+      await wait(1000 * 2 ** attempt + Math.random() * 300, signal);
     }
   }
 

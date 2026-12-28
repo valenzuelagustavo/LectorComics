@@ -2,7 +2,8 @@ import { indexComic } from "./archive/index.ts";
 import { singlePageRar } from "./archive/rar.ts";
 import { unzip } from "./archive/zip.ts";
 import { byName, type Entry } from "./archive/types.ts";
-import { ComicError, type ByteSource } from "./source.ts";
+import { wait } from "./drive.ts";
+import { ComicError, ConnectionError, type ByteSource } from "./source.ts";
 import * as store from "./store.ts";
 
 const worker = new Worker(new URL("./unrar.worker.ts", import.meta.url), { type: "module" });
@@ -32,6 +33,7 @@ const MIME: Record<string, string> = {
 };
 
 const KEEP = 12;
+const SAVE_EVERY = 20;
 interface Loading { url: Promise<string>; abort: AbortController }
 
 export class Comic {
@@ -40,36 +42,56 @@ export class Comic {
   entries: Entry[] = [];
   indexed = false;
   readonly ready: Promise<void>;
-  readonly first: Promise<void>;
   onProgress: () => void = () => {};
   beforeReorder: () => void = () => {};
-  #unsorted = false;
+  #waiting: { count: number; ok: () => void }[] = [];
   #pages = new Map<number, Loading>();
   #abort = new AbortController();
 
   constructor(source: ByteSource) {
     this.source = source;
-    let gotFirst!: () => void;
-    const first = new Promise<void>(ok => gotFirst = ok);
-    this.ready = this.#index(entry => {
-      // Si el archivo no viene ordenado por nombre, se muestra lo ya encontrado y se espera al índice.
-      const last = this.entries.at(-1);
-      if (last && (this.#unsorted ||= byName(last, entry) > 0)) return Promise.resolve();
-      this.entries.push(entry);
-      this.onProgress();
-      gotFirst();
-      return this.entries.length === 1 ? this.page(0) : Promise.resolve();
-    });
-    this.first = Promise.race([first, this.ready]);
+    this.ready = this.#index();
   }
 
-  async #index(onEarly: (e: Entry) => Promise<unknown>) {
-    let entries = await store.loadIndex(this.source.version);
-    if (!entries) {
-      entries = await indexComic(this.source, onEarly, this.#abort.signal);
-      void store.saveIndex(this.source.version, entries);
+  /** Se cumple cuando la página ya se puede pedir, o cuando terminó el índice. */
+  reached(index: number): Promise<void> {
+    if (index < this.entries.length) return Promise.resolve();
+    return Promise.race([this.ready, new Promise<void>(ok => this.#waiting.push({ count: index + 1, ok }))]);
+  }
+
+  async #index() {
+    const { version } = this.source, { signal } = this.#abort;
+    const progress = await store.loadIndex(version) ?? { next: 0, entries: [], done: false };
+    let seen = 0, unsorted = false;
+    const step = () => {
+      for (; seen < progress.entries.length && !unsorted; seen++) {
+        // Si el archivo no viene ordenado por nombre, se muestra lo ya encontrado y se espera al índice.
+        const entry = progress.entries[seen], last = this.entries.at(-1);
+        if (last && byName(last, entry) > 0) unsorted = true;
+        else this.entries.push(entry);
+      }
+      if (progress.entries.length % SAVE_EVERY === 0) void store.saveIndex(version, progress);
+      this.#waiting = this.#waiting.filter(w => w.count > this.entries.length || w.ok());
+      this.onProgress();
+    };
+    if (progress.entries.length && !progress.done) step();
+    const saved = progress.done;
+    for (let pause = 30_000; !progress.done;) {
+      const before = progress.entries.length;
+      try {
+        await indexComic(this.source, progress, step, signal);
+      } catch (e) {
+        if (!(e instanceof ConnectionError) || !progress.entries.length) throw e;
+        // Se puede seguir leyendo lo conocido. Insistir enseguida alargaría el freno de Google.
+        void store.saveIndex(version, progress);
+        if (progress.entries.length > before) pause = 30_000;
+        await wait(pause, signal);
+        pause = Math.min(pause * 2, 600_000);
+      }
     }
+    if (!saved) void store.saveIndex(version, progress);
     this.beforeReorder();
+    const entries = [...progress.entries].sort(byName);
     // En el orden definitivo, lo ya cargado puede tener otro número de página.
     const loaded = [...this.#pages].map(([i, l]) => [entries.findIndex(e => e.start === this.entries[i].start), l] as const);
     this.#pages = new Map(loaded);

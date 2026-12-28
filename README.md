@@ -20,8 +20,9 @@ Una clave publicada la puede ver cualquiera: hay que limitarla a la API de Drive
 ## Cómo funciona
 
 - `ByteSource` es «leer del byte A al B». Drive es una implementación; otra nube sería otra.
-- Un RAR no tiene índice: hay que saltar de página en página. Se arranca desde 16 lugares a la vez, y
-  mientras tanto ya se puede leer desde el principio. El índice queda guardado en el navegador.
+- Un RAR no tiene índice: hay que saltar de página en página, con un pedido por página. Se hace de a uno,
+  mientras se lee, y queda guardado en el navegador. No conviene paralelizarlo: Google lo bloquea como
+  tráfico automático (pasó con 16 pedidos a la vez, después de repetir varias veces la prueba).
 - Cada página se baja sola y se descomprime como un RAR de un único archivo (`node-unrar-js`, en un worker).
 - Los filtros usan el mismo shader y los mismos nombres de ajustes que el programa de Windows
   (`src/filters`). Se guardan por comic, en el navegador.
@@ -29,6 +30,5 @@ Una clave publicada la puede ver cualquiera: hay que limitarla a la API de Drive
 ## Límites
 
 - RAR sólido, 7z, con contraseña o en varias partes: avisa y no abre.
-- Armar el índice de 678 páginas usa unos 740 pedidos. Google cobra 200 unidades de cupo por descarga y da
-  1.000.000 por minuto por proyecto: unos 6 comics así *nuevos* por minuto entre todos los usuarios.
-  Con mucha gente conviene compartir los índices ya armados.
+- Armar el índice de 678 páginas usa unos 680 pedidos y tarda unos minutos; hasta entonces sólo se puede
+  saltar a las páginas ya encontradas. Un comic común, de 30 páginas, tarda unos 10 segundos.

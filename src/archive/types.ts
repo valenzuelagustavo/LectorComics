@@ -10,6 +10,9 @@ export interface Entry {
   packed?: number;
 }
 
+/** Cuánto se recorrió de un archivo. Se guarda para seguir otro día desde el mismo lugar. */
+export interface Progress { next: number; entries: Entry[]; done: boolean }
+
 const IMAGE = /\.(jpe?g|png|webp|gif|avif|bmp)$/i;
 export const isPage = (name: string) => IMAGE.test(name) && !/(^|[\\/])(__MACOSX[\\/]|\._)/.test(name);
 
