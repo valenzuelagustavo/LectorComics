@@ -26,6 +26,9 @@ Una clave publicada la puede ver cualquiera: hay que limitarla a la API de Drive
 - Cada página se baja sola y se descomprime como un RAR de un único archivo (`node-unrar-js`, en un worker).
 - Los filtros usan el mismo shader y los mismos nombres de ajustes que el programa de Windows
   (`src/filters`). Se guardan por comic, en el navegador.
+- Marcadores y notas (`src/marks`) quedan en el navegador, una clave de `localStorage` por comic. Llevan id
+  único y fecha UTC, como en Windows, para poder unirlos. «Copia completa» e «Importar copia» los pasan a otro
+  dispositivo; un borrado no viaja en la copia.
 
 ## Límites
 

@@ -41,6 +41,8 @@ export class Comic {
   /** Hasta que termina el índice sólo tiene las primeras páginas. */
   entries: Entry[] = [];
   indexed = false;
+  /** El archivo no viene ordenado: hasta tener el índice, los números de página son provisorios. */
+  unsorted = false;
   readonly ready: Promise<void>;
   onProgress: () => void = () => {};
   beforeReorder: () => void = () => {};
@@ -62,12 +64,12 @@ export class Comic {
   async #index() {
     const { version } = this.source, { signal } = this.#abort;
     const progress = await store.loadIndex(version) ?? { next: 0, entries: [], done: false };
-    let seen = 0, unsorted = false;
+    let seen = 0;
     const step = () => {
-      for (; seen < progress.entries.length && !unsorted; seen++) {
+      for (; seen < progress.entries.length && !this.unsorted; seen++) {
         // Si el archivo no viene ordenado por nombre, se muestra lo ya encontrado y se espera al índice.
         const entry = progress.entries[seen], last = this.entries.at(-1);
-        if (last && byName(last, entry) > 0) unsorted = true;
+        if (last && byName(last, entry) > 0) this.unsorted = true;
         else this.entries.push(entry);
       }
       if (progress.entries.length % SAVE_EVERY === 0) void store.saveIndex(version, progress);

@@ -26,6 +26,7 @@
       <input id="clave" type="password" autocomplete="off" spellcheck="false">
       <p class="nota">Queda guardada sólo en este navegador.</p>
     </details>
+    <section id="mis-marcas"></section>
   </main>
 
   <section id="lector" hidden>
@@ -37,6 +38,10 @@
         <p id="sin-filtros" class="nota" hidden>Este navegador no puede aplicar filtros.</p>
         <div id="controles"></div>
       </aside>
+      <aside id="notas" aria-label="Marcadores y notas" hidden>
+        <header><h2>Marcadores y notas</h2><button id="cerrar-notas">Listo</button></header>
+        <div id="marcas-comic"></div>
+      </aside>
     </div>
     <nav id="barra">
       <button id="cerrar">Cerrar</button>
@@ -45,6 +50,7 @@
       <button id="siguiente" aria-label="Página siguiente">›</button>
       <output id="contador"></output>
       <button id="ajuste">Ancho</button>
+      <button id="abrir-notas" aria-expanded="false" aria-controls="notas">Notas</button>
       <button id="abrir-filtros" aria-expanded="false" aria-controls="filtros">Filtros</button>
     </nav>
     <p id="medicion"></p>

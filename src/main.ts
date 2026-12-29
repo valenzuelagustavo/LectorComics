@@ -3,6 +3,8 @@ import { openDrive, parseDriveLink } from "./drive.ts";
 import { NONE, same, type Filter } from "./filters/filter.ts";
 import { createPanel } from "./filters/panel.ts";
 import { FilterCanvas } from "./filters/shader.ts";
+import { createMarksHome } from "./marks/home.ts";
+import { createMarksPanel } from "./marks/panel.ts";
 import { ComicError, stats } from "./source.ts";
 import { apiKey, lastPage, savedFilter } from "./store.ts";
 
@@ -48,9 +50,38 @@ const panel = createPanel($("controles"), value => {
   drawSoon();
 });
 
-function toggleFilters(open: boolean) {
-  $("filtros").hidden = !open;
-  $("abrir-filtros").setAttribute("aria-expanded", String(open));
+/** Abre un panel del costado y cierra el otro; `null` cierra los dos. */
+function openPanel(which: "filtros" | "notas" | null) {
+  for (const id of ["filtros", "notas"]) {
+    $(id).hidden = id !== which;
+    $(`abrir-${id}`).setAttribute("aria-expanded", String(id === which));
+  }
+}
+const togglePanel = (which: "filtros" | "notas") => openPanel($(which).hidden ? which : null);
+
+const marks = createMarksPanel($("marcas-comic"), {
+  page: () => comic && (comic.indexed || !comic.unsorted) ? current : null,
+  goTo: page => void goTo(page),
+});
+const home = createMarksHome($("mis-marcas"), (book, page) => {
+  link.value = driveLink(book.id, book.resourceKey);
+  void open(link.value, page);
+});
+
+const driveLink = (id: string, resourceKey?: string) =>
+  `https://drive.google.com/file/d/${id}/view${resourceKey ? `?resourcekey=${resourceKey}` : ""}`;
+
+/** Va a una página aunque el índice todavía no haya llegado hasta ahí. */
+async function goTo(page: number) {
+  const book = comic, mine = ++turn;
+  if (!book) return;
+  if (page >= book.entries.length && !book.indexed) {
+    waiting.textContent = `Buscando la página ${page + 1}. En un comic largo puede tardar unos minutos.`;
+    waiting.hidden = false;
+    try { await book.reached(page); } catch { return; }
+    if (mine !== turn) return;
+  }
+  void show(Math.min(page, book.entries.length - 1));
 }
 
 const seconds = (ms: number) => `${(ms / 1000).toLocaleString("es-AR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} s`;
@@ -114,7 +145,7 @@ async function show(index: number) {
   }
 }
 
-async function open(text: string) {
+async function open(text: string, page: number | null = null) {
   close();
   const mine = ++session;
   $("error").hidden = true;
@@ -137,7 +168,8 @@ async function open(text: string) {
     document.title = source.name;
     history.replaceState(null, "", `#${target.id}${target.resourceKey ? `/${target.resourceKey}` : ""}`);
     const book = comic = new Comic(source);
-    saved = lastPage.get(source.id);
+    marks.open({ id: target.id, resourceKey: target.resourceKey, title: source.name.replace(/\.cb[rz]$/i, ""), size: source.size });
+    saved = page ?? lastPage.get(source.id);
     current = 0;
     filter = savedFilter.get(source.id);
     panel.set(filter);
@@ -148,6 +180,7 @@ async function open(text: string) {
       if (timing.first && waiting.hidden) book.preload(current);
     };
     controls();
+    if (saved > 0) waiting.textContent = `Buscando la página ${saved + 1}…`;
     await book.reached(saved);
     if (mine !== session) return;
     const early = !book.indexed;
@@ -179,12 +212,14 @@ async function open(text: string) {
 function close() {
   session++;
   turn++;
+  marks.close();
+  home.refresh();
   comic?.close();
   comic = undefined;
   image.removeAttribute("src");
   filter = NONE;
   drawPage();
-  toggleFilters(false);
+  openPanel(null);
   $("lector").hidden = true;
   $("inicio").hidden = false;
   $("medicion").textContent = "";
@@ -207,8 +242,10 @@ slider.addEventListener("change", () => { dragging = false; void show(Number(sli
 $("ajuste").addEventListener("click", () => {
   $("ajuste").textContent = $("lector").classList.toggle("ancho") ? "Entera" : "Ancho";
 });
-$("abrir-filtros").addEventListener("click", () => toggleFilters(!!$("filtros").hidden));
-$("cerrar-filtros").addEventListener("click", () => toggleFilters(false));
+for (const id of ["filtros", "notas"] as const) {
+  $(`abrir-${id}`).addEventListener("click", () => togglePanel(id));
+  $(`cerrar-${id}`).addEventListener("click", () => openPanel(null));
+}
 new ResizeObserver(drawSoon).observe(image);
 new ResizeObserver(drawSoon).observe(sheet);
 visualViewport?.addEventListener("resize", drawSoon);
@@ -232,10 +269,17 @@ sheet.addEventListener("touchend", e => {
   if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) void show(current + (dx < 0 ? 1 : -1));
 });
 addEventListener("keydown", e => {
-  if (!comic || (e.target as Element).matches("input") || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (!comic || (e.target as Element).matches("input, textarea") || e.ctrlKey || e.altKey || e.metaKey) return;
   const last = comic.entries.length - 1;
   const to = ({ ArrowRight: current + 1, PageDown: current + 1, ArrowLeft: current - 1, PageUp: current - 1, Home: 0, End: comic.indexed ? last : current } as Record<string, number>)[e.key];
-  if (e.key === "c") return toggleFilters(!!$("filtros").hidden);
+  // Las mismas teclas que en Windows.
+  if (e.key === "c") return togglePanel("filtros");
+  if (e.key === "n") return togglePanel("notas");
+  if (e.key === "b") {
+    e.preventDefault();
+    openPanel("notas");
+    return marks.bookmark();
+  }
   if (to === undefined) return;
   e.preventDefault();
   void show(to);
@@ -243,6 +287,6 @@ addEventListener("keydown", e => {
 
 const [id, resourceKey] = location.hash.slice(1).split("/");
 if (id) {
-  link.value = `https://drive.google.com/file/d/${id}/view${resourceKey ? `?resourcekey=${resourceKey}` : ""}`;
+  link.value = driveLink(id, resourceKey);
   void open(link.value);
 }

@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "simular": "node pruebas/drive-simulado.mjs",
-    "test": "node --test pruebas/archivos.test.ts"
+    "test": "node --test pruebas/*.test.ts"
   },
   "dependencies": {
     "node-unrar-js": "^2.0.2"
